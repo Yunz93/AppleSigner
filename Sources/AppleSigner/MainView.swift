@@ -9,7 +9,7 @@ struct MainView: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            sidebar.frame(width: 191)
+            sidebar.frame(width: 199)
                 .background(scheme == .light ? Color(red: 0.947, green: 0.956, blue: 0.976) : Color(white: 0.13))
             Divider()
             VStack(spacing: 0) {
@@ -24,24 +24,31 @@ struct MainView: View {
         }
         .frame(minWidth: 790, minHeight: 680)
         .ignoresSafeArea()
+        .onReceive(NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)) { _ in
+            model.systemLanguages = Locale.preferredLanguages
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.systemLanguages = Locale.preferredLanguages
+        }
         .sheet(isPresented: $model.showProfile) { ProfileSetup(model: model) }
-        .sheet(isPresented: $model.showHelp) { Guide() }
+        .sheet(isPresented: $model.showHelp) { Guide(model: model) }
         .alert(
-            "无法完成操作",
+            model.text(.operationFailed),
             isPresented: Binding(
                 get: { model.message != nil },
                 set: { if !$0 { model.message = nil } })
         ) {
-            Button("好", role: .cancel) {}
+            Button(model.text(.ok), role: .cancel) {}
         } message: {
-            Text(model.message ?? "")
+            if let message = model.message { Text(model.text(message)) }
         }
-        .alert("清空全部操作记录？", isPresented: $clear) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive) { model.history = [] }
+        .alert(model.text(.clearPrompt), isPresented: $clear) {
+            Button(model.text(.cancel), role: .cancel) {}
+            Button(model.text(.clear), role: .destructive) { model.history = [] }
         } message: {
-            Text("已导出的文件将保留。清空后将无法从记录中继续未完成的公证。")
+            Text(model.text(.clearDetail))
         }
+        .environment(\.locale, model.locale)
     }
 
     private var sidebar: some View {
@@ -56,10 +63,10 @@ struct MainView: View {
                 Button {
                     model.switchTo(page)
                 } label: {
-                    HStack(spacing: 12) {
+                    HStack(spacing: 10) {
                         Image(systemName: page.icon).font(.system(size: 16, weight: .medium)).frame(width: 22)
-                        Text(page.rawValue).font(.system(size: 14, weight: active ? .semibold : .regular))
-                        Spacer()
+                        Text(model.text(page.title)).font(.system(size: 14, weight: active ? .semibold : .regular))
+                            .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .foregroundStyle(active ? (scheme == .light ? Color.ink : .cyan) : Color.primary.opacity(0.78))
                     .padding(.horizontal, 13).frame(height: 39)
@@ -71,10 +78,19 @@ struct MainView: View {
                 }.buttonStyle(.plain).disabled(model.busy)
             }
             Spacer()
+            Menu {
+                LanguageOptions(model: model, text: model.text)
+            } label: {
+                Label(model.language.label(in: model.text), systemImage: "globe")
+                    .font(.system(size: 13))
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.visible)
+            .padding(.horizontal, 13).padding(.bottom, 12)
+            .help(model.text(.language)).accessibilityLabel(model.text(.language))
             Button {
                 model.showHelp = true
             } label: {
-                Label("使用帮助", systemImage: "questionmark.circle")
+                Label(model.text(.help), systemImage: "questionmark.circle")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).padding(.leading, 15).padding(.bottom, 24)
@@ -83,20 +99,20 @@ struct MainView: View {
 
     private var header: some View {
         HStack {
-            Text(model.page.rawValue).font(.system(size: 24, weight: .bold))
+            Text(model.text(model.page.title)).font(.system(size: 24, weight: .bold))
             Spacer()
             if model.page == .history {
-                Button("清空记录") { clear = true }.disabled(model.history.isEmpty)
+                Button(model.text(.clearHistory)) { clear = true }.disabled(model.history.isEmpty)
             } else if model.page == .keys {
                 Button {
                     Task { await model.refresh() }
                 } label: {
-                    Label("刷新", systemImage: "arrow.clockwise")
+                    Label(model.text(.refresh), systemImage: "arrow.clockwise")
                 }
                 .disabled(model.loading)
             } else {
                 Label(
-                    model.notarizing ? "Apple 公证服务" : "本地处理",
+                    model.notarizing ? model.text(.appleNotary) : model.text(.onDevice),
                     systemImage: model.notarizing ? "icloud.and.arrow.up" : "lock.fill"
                 )
                 .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
@@ -105,10 +121,10 @@ struct MainView: View {
     }
 
     private var footerHint: String {
-        if model.page == .verify { return "仅检查签名，不修改文件" }
-        if model.notarizing { return "将签名副本上传至 Apple，自动附加并验证票据" }
-        if !model.mobile && model.mode == .local { return "无需证书，仅供本机测试，保留原文件" }
-        return "保留原文件，签名后自动验证"
+        if model.page == .verify { return model.text(.verifyHint) }
+        if model.notarizing { return model.text(.notaryHint) }
+        if !model.mobile && model.mode == .local { return model.text(.localHint) }
+        return model.text(.signHint)
     }
 
     @ViewBuilder private var workspace: some View {
@@ -120,10 +136,10 @@ struct MainView: View {
                 Configuration(model: model).padding(.top, 22).disabled(model.busy)
             } else {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("验证范围").font(.headline)
-                    Label("检查应用及嵌套组件的代码签名与资源完整性", systemImage: "checkmark.circle")
-                    Label("对 IPA 额外检查描述文件、证书匹配与应用权限", systemImage: "checkmark.circle")
-                    Text("本地验证无法确认公证状态、设备授权或实际可安装性。").foregroundStyle(.secondary)
+                    Text(model.text(.verificationScope)).font(.headline)
+                    Label(model.text(.checkCode), systemImage: "checkmark.circle")
+                    Label(model.text(.checkIPA), systemImage: "checkmark.circle")
+                    Text(model.text(.verifyLimit)).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 28)
             }
         }
@@ -140,25 +156,25 @@ struct MainView: View {
         HStack(spacing: 8) {
             if model.busy {
                 ProgressView().controlSize(.small)
-                Text(model.status).lineLimit(1).truncationMode(.middle)
+                Text(model.text(model.status)).lineLimit(1).truncationMode(.middle)
                 Spacer()
-                Button(model.notarizing ? "停止本机任务" : "取消") { model.worker?.cancel() }
-                    .help("已提交的任务仍会在 Apple 继续处理")
+                Button(model.notarizing ? model.text(.stopLocal) : model.text(.cancel)) { model.worker?.cancel() }
+                    .help(model.text(.stillProcessing))
             } else {
                 let sign = model.page == .sign
                 Image(systemName: model.notarizing ? "icloud.and.arrow.up" : (sign ? "checkmark.shield" : "eye"))
-                Text(footerHint).lineLimit(2)
+                Text(footerHint).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 12))
                 Spacer()
                 Button {
                     model.run()
                 } label: {
                     Label(
-                        model.notarizing ? "签名并公证" : (sign ? "开始签名" : "开始验证"),
+                        model.actionTitle,
                         systemImage: sign ? "signature" : "checkmark.shield"
                     )
                     .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 124, height: 36)
+                    .fixedSize().padding(.horizontal, 18).frame(minWidth: 124, minHeight: 36)
                     .background(Color.ink.opacity(model.ready ? 1 : 0.42), in: RoundedRectangle(cornerRadius: 10))
                 }.buttonStyle(.plain).disabled(!model.ready).help("⌘ Return")
             }

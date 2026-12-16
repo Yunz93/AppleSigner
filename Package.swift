@@ -3,7 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "AppleSigner",
-    defaultLocalization: "zh-Hans",
+    defaultLocalization: "en",
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "SignerCore"),

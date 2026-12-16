@@ -21,7 +21,7 @@ struct BundleTree {
                     return false
                 })
         else {
-            throw SigningError("无法读取应用包。")
+            throw SigningError("Could not read the app bundle.", "无法读取应用包。")
         }
         let base = app.resolvingSymlinksInPath().path + "/"
         var nested: [URL] = []
@@ -36,7 +36,9 @@ struct BundleTree {
                     files.fileExists(atPath: url.path),
                     url.resolvingSymlinksInPath().path.hasPrefix(base)
                 else {
-                    throw SigningError("应用包含不支持的链接：\(url.lastPathComponent)")
+                    throw SigningError(
+                        "Unsupported link in the app bundle: \(url.lastPathComponent)",
+                        "应用包含不支持的链接：\(url.lastPathComponent)")
                 }
                 continue
             }
@@ -52,7 +54,7 @@ struct BundleTree {
                     binaries.append(url)
                 }
             } else {
-                throw SigningError("应用包内包含不支持的特殊文件。")
+                throw SigningError("The app bundle contains an unsupported file type.", "应用包内包含不支持的特殊文件。")
             }
         }
         if let failure { throw failure }
@@ -84,7 +86,8 @@ struct BundleTree {
                 let info = try? plist(data), let name = info["CFBundleExecutable"] as? String
             else { continue }
             guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
-                throw SigningError("无效的可执行文件名称：\(bundle.lastPathComponent)")
+                throw SigningError(
+                    "Invalid executable name in \(bundle.lastPathComponent).", "无效的可执行文件名称：\(bundle.lastPathComponent)")
             }
             return bundle.appendingPathComponent(directory + name).resolvingSymlinksInPath().path
         }
@@ -108,7 +111,9 @@ struct BundleTree {
             !exec.contains("/"), exec != ".", exec != "..",
             files.fileExists(atPath: url.appendingPathComponent(mobile ? exec : "Contents/MacOS/\(exec)").path)
         else {
-            throw SigningError("\(url.lastPathComponent) 缺少有效的 Info.plist、Bundle ID 或可执行文件。")
+            throw SigningError(
+                "\(url.lastPathComponent) needs a valid Info.plist, bundle ID and executable.",
+                "\(url.lastPathComponent) 缺少有效的 Info.plist、Bundle ID 或可执行文件。")
         }
         return value
     }
@@ -117,7 +122,7 @@ struct BundleTree {
         let handle = try FileHandle(forReadingFrom: input)
         defer { try? handle.close() }
         guard try handle.read(upToCount: 4) == Data([80, 75, 3, 4]) else {
-            throw SigningError("IPA 不是有效的 ZIP 文件。")
+            throw SigningError("The IPA is not a valid ZIP archive.", "IPA 不是有效的 ZIP 文件。")
         }
         try files.createDirectory(at: directory, withIntermediateDirectories: false)
         // bsdtar's default path protections must stay enabled. Never pass -P.
@@ -129,14 +134,14 @@ struct BundleTree {
             ])
         let payload = directory.appendingPathComponent("Payload")
         guard (try? payload.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else {
-            throw SigningError("IPA 缺少有效的 Payload 目录。")
+            throw SigningError("The IPA needs a valid Payload directory.", "IPA 缺少有效的 Payload 目录。")
         }
         let apps = try files.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension.lowercased() == "app" }
         guard apps.count == 1, let app = apps.first,
             try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
         else {
-            throw SigningError("IPA 的 Payload 目录必须包含一个主应用。")
+            throw SigningError("The Payload directory must contain exactly one main app.", "IPA 的 Payload 目录必须包含一个主应用。")
         }
         return try BundleTree(app: app, mobile: true)
     }

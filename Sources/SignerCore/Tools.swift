@@ -1,8 +1,8 @@
 import Foundation
 
-public struct SigningError: LocalizedError, Sendable {
-    public let errorDescription: String?
-    public init(_ message: String) { errorDescription = message }
+public struct SigningError: LocalizedIssue, Sendable {
+    public let message: Phrase
+    public init(_ english: String, _ chinese: String) { message = Phrase(english, chinese) }
 }
 
 struct ToolResult {
@@ -47,9 +47,10 @@ enum Tool {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let result = ToolResult(status: process.terminationStatus, data: data, diagnostic: diagnostic)
         if checking, result.status != 0 {
+            let details = diagnostic.isEmpty ? String(result.text.prefix(2048)) : diagnostic
             throw SigningError(
-                "\(name) 执行失败（\(result.status)）\n"
-                    + (diagnostic.isEmpty ? String(result.text.prefix(2048)) : diagnostic))
+                "\(name) failed (\(result.status))\n\(details)",
+                "\(name) 执行失败（\(result.status)）\n\(details)")
         }
         return result
     }
@@ -59,7 +60,7 @@ typealias Plist = [String: Any]
 
 func plist(_ data: Data) throws -> Plist {
     guard let value = try PropertyListSerialization.propertyList(from: data, format: nil) as? Plist else {
-        throw SigningError("无法读取属性列表。")
+        throw SigningError("Could not read the property list.", "无法读取属性列表。")
     }
     return value
 }

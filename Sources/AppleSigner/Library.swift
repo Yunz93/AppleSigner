@@ -6,35 +6,40 @@ struct Certificates: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("选择默认签名证书后，AppleSigner 会记住对应平台的设置。私钥保留在系统钥匙串中。")
+                Text(model.text(.certificateIntro))
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if let error = model.keyError { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+                if let error = model.keyError { Text(model.text(error)).foregroundStyle(.red).textSelection(.enabled) }
                 if model.certificates.isEmpty && !model.loading {
-                    Text("未找到有效签名身份。请在 Xcode 中配置开发者账号，或在钥匙串中导入带私钥的证书，然后刷新。")
+                    Text(model.text(.noCertificates))
                         .padding(.vertical)
                 }
                 ForEach(model.certificates + [.local]) { identity in
                     VStack(alignment: .leading, spacing: 10) {
-                        Label(identity.name, systemImage: identity == .local ? "macbook" : "checkmark.seal")
-                            .font(.headline).textSelection(.enabled)
+                        Label(
+                            identity == .local ? model.text(.localIdentity) : identity.name,
+                            systemImage: identity == .local ? "macbook" : "checkmark.seal"
+                        )
+                        .font(.headline).textSelection(.enabled)
                         if identity != .local {
                             Text(identity.id).font(.system(size: 11, design: .monospaced))
                                 .textSelection(.enabled).foregroundStyle(.secondary)
                         }
                         if identity.developerID {
-                            Text("将启用强化运行时并向 Apple 请求安全时间戳。可用于自动公证。")
+                            Text(model.text(.developerHelp))
                                 .font(.callout).foregroundStyle(.secondary)
                         }
-                        if identity == .local { Text("仅限 Mac 本机测试，无开发者身份。").foregroundStyle(.secondary) }
+                        if identity == .local { Text(model.text(.localHelp)).foregroundStyle(.secondary) }
                         HStack {
                             let chosen =
                                 identity == .local
                                 ? model.mode == .local : (model.mode == .developer && model.macKey == identity.id)
-                            Button(chosen ? "已设为 macOS 默认" : "设为 macOS 默认") {
+                            Button(chosen ? model.text(.macDefault) : model.text(.makeMacDefault)) {
                                 model.select(identity, mobile: false)
                             }.disabled(chosen)
                             if identity.mobile {
-                                Button(model.iosKey == identity.id ? "已设为 iOS 默认" : "设为 iOS 默认") {
+                                Button(
+                                    model.iosKey == identity.id ? model.text(.iosDefault) : model.text(.makeIOSDefault)
+                                ) {
                                     model.select(identity, mobile: true)
                                 }.disabled(model.iosKey == identity.id)
                             }
@@ -53,8 +58,8 @@ struct HistoryView: View {
     var body: some View {
         if model.history.isEmpty {
             ContentUnavailableView(
-                "暂无操作记录", systemImage: "clock.arrow.circlepath",
-                description: Text("最近 50 次签名和验证的结果会保存在本机。")
+                model.text(.noHistory), systemImage: "clock.arrow.circlepath",
+                description: Text(model.text(.historyHint))
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
@@ -70,26 +75,34 @@ struct HistoryView: View {
                                 entry.pending == true ? Color.ink : (entry.failed ? Color.orange : .green))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(entry.file.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
-                                let action = entry.mode?.title ?? (entry.signed ? "签名" : "验证")
-                                let state = entry.pending == true ? "待继续" : (entry.failed ? "失败" : "通过")
-                                Text(action + " · " + state + "  ·  " + entry.date.formatted())
-                                    .font(.callout).foregroundStyle(.secondary)
+                                let action = model.text(
+                                    entry.mode?.title ?? (entry.signed ? .signAction : .verifyAction))
+                                let state =
+                                    entry.pending == true
+                                    ? model.text(.pending) : (entry.failed ? model.text(.failed) : model.text(.passed))
+                                Text(
+                                    action + " · " + state + "  ·  "
+                                        + entry.date.formatted(
+                                            .dateTime.year().month().day().hour().minute().locale(model.locale))
+                                )
+                                .font(.callout).foregroundStyle(.secondary)
                                 if let job = entry.job {
                                     Text(job.id.uuidString.lowercased()).font(.system(size: 11, design: .monospaced))
                                         .foregroundStyle(.secondary).textSelection(.enabled)
                                 }
-                                Text(entry.summary).font(.caption).textSelection(.enabled).foregroundStyle(.secondary)
+                                Text(entry.summary(in: model.text)).font(.caption).textSelection(.enabled)
+                                    .foregroundStyle(.secondary)
                             }
                             Spacer()
                             if entry.pending == true {
-                                Button("继续公证") { model.resume(entry) }.disabled(model.busy)
+                                Button(model.text(.resume)) { model.resume(entry) }.disabled(model.busy)
                             }
                             Button {
                                 model.reveal(entry.file)
                             } label: {
                                 Image(systemName: "magnifyingglass")
                             }
-                            .help("在访达中显示").accessibilityLabel("在访达中显示")
+                            .help(model.text(.reveal)).accessibilityLabel(model.text(.reveal))
                         }.padding(.vertical, 13)
                         Divider()
                     }
@@ -100,19 +113,20 @@ struct HistoryView: View {
 }
 
 struct Guide: View {
+    let model: Model
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("使用 AppleSigner").font(.title2.bold())
-            Text("在「签名证书」中为各平台选择默认身份。Apple Development 用于开发测试，Developer ID Application 用于 Mac 外部分发签名，需要联网获取时间戳。")
-            Text("将你有权签名且信任的应用拖到签名页。开启自动签名后，拖入 .app 会立即调用所选身份。输出文件带有 -signed 后缀。")
-            Text("「签名 + 自动公证」仅用于 macOS。首次使用请配置钥匙串凭据。点击「签名并公证」会上传副本，拖入自动上传需单独开启。中断后可在「操作记录」继续已提交的任务。")
-            Text("iOS 需提供未加密的开发包及匹配的描述文件。主应用与扩展的描述文件可一次多选，未匹配的目标会尝试使用内嵌文件。")
-            Text("「签名验证」单独检查代码完整性。自动公证还会检查票据和本机 Gatekeeper 结果。操作记录包含文件路径，可在记录页清空。")
+            Text(model.text(.guideTitle)).font(.title2.bold())
+            Text(model.text(.guideKeys))
+            Text(model.text(.guideDrop))
+            Text(model.text(.guideNotarize))
+            Text(model.text(.guideIPA))
+            Text(model.text(.guideVerify))
             HStack {
                 Spacer()
-                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button(model.text(.done)) { dismiss() }.keyboardShortcut(.defaultAction)
             }
-        }.lineSpacing(3).padding(26).frame(width: 462)
+        }.lineSpacing(3).padding(26).frame(width: 510)
     }
 }

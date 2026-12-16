@@ -3,7 +3,7 @@ import Foundation
 public struct Identity: Identifiable, Hashable, Sendable {
     public let id: String
     public let name: String
-    public static let local = Identity(id: "-", name: "临时签名（Ad Hoc）")
+    public static let local = Identity(id: "-", name: "Ad Hoc")
     public var developerID: Bool { name.hasPrefix("Developer ID Application:") }
     public var mobile: Bool {
         ["Apple Development:", "Apple Distribution:", "iPhone Developer:", "iPhone Distribution:"]

@@ -18,7 +18,7 @@ private final class Recorder: @unchecked Sendable {
                     events.append(action)
                     return events.filter { $0 == action }.count
                 }
-                if action == fail { throw SigningError("test error") }
+                if action == fail { throw SigningError("test error", "测试错误") }
                 switch action {
                 case "codesign" where args.first == "-dvvv":
                     return Data(

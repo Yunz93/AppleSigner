@@ -2,11 +2,17 @@ import Foundation
 import Observation
 import SignerCore
 
-enum Page: String, CaseIterable {
-    case sign = "应用签名"
-    case verify = "签名验证"
-    case keys = "签名证书"
-    case history = "操作记录"
+enum Page: CaseIterable, Hashable {
+    case sign, verify, keys, history
+
+    var title: Phrase {
+        switch self {
+        case .sign: .signApp
+        case .verify: .verifyApp
+        case .keys: .certificates
+        case .history: .history
+        }
+    }
     var icon: String {
         switch self {
         case .sign: "signature"
@@ -28,17 +34,35 @@ struct Record: Codable, Identifiable {
     var mode: SigningMode?
     var job: NotaryJob?
     var pending: Bool?
+    // Older records contain only a summary. Preserve original diagnostics on upgrade.
+    var englishSummary: String?
+
+    func summary(in language: AppLanguage) -> String {
+        if summary == Phrase.submitted.chinese && pending == true { return language(.submitted) }
+        return language(Phrase(englishSummary ?? summary, summary))
+    }
 }
 
 @MainActor @Observable final class Model {
+    var language = AppLanguage(saved: UserDefaults.standard.string(forKey: "interfaceLanguage")) {
+        didSet { UserDefaults.standard.set(language.rawValue, forKey: "interfaceLanguage") }
+    }
+    var systemLanguages = Locale.preferredLanguages
+    var text: AppLanguage { language.resolved(preferences: systemLanguages) }
+    var locale: Locale { Locale(identifier: text.rawValue) }
+
     var page: Page = .sign
+    var actionTitle: String {
+        if page == .verify { return text(.startVerifying) }
+        return text(notarizing ? .signAndNotarize : .startSigning)
+    }
     var source: URL?
     var certificates: [Identity] = []
     var loading = false
-    var keyError: String?
-    var message: String?
+    var keyError: Phrase?
+    var message: Phrase?
     var report: Report?
-    var status = ""
+    var status = Phrase.preparing
     var worker: Task<Void, Never>?
     var showProfile = false
     var mode =
@@ -126,7 +150,7 @@ struct Record: Codable, Identifiable {
             keyError = nil
         } catch {
             certificates = []
-            keyError = error.localizedDescription
+            keyError = Phrase(error: error)
         }
     }
 
@@ -141,14 +165,14 @@ struct Record: Codable, Identifiable {
         guard urls.count == 1, let url = urls.first, url.isFileURL,
             ["app", "ipa"].contains(url.pathExtension.lowercased())
         else {
-            message = "请一次选择一个 macOS .app 或 iOS .ipa 文件。"
+            message = .singleInput
             return
         }
         if !page.operation { page = .sign }
         source = url
         report = nil
         if dropped && autoRun && !mobile && page == .sign {
-            if ready { run() } else { message = "未自动开始，请检查证书和签名配置后手动开始。" }
+            if ready { run() } else { message = .checkSettings }
         }
     }
 
@@ -189,7 +213,7 @@ struct Record: Codable, Identifiable {
         let signing = options != nil || resume != nil
         let recordID = resume?.id ?? UUID()
         report = nil
-        status = "正在准备…"
+        status = .preparing
         let progress: Signer.Progress = { [weak self] text in
             Task { @MainActor in self?.status = text }
         }
@@ -200,9 +224,11 @@ struct Record: Codable, Identifiable {
             do {
                 if mode == .notarize, job == nil {
                     guard options?.identity.developerID == true, input.pathExtension.lowercased() == "app" else {
-                        throw SigningError("公证需要 macOS 应用和 Developer ID Application 证书。")
+                        throw SigningError(
+                            "Choose a Mac app and a Developer ID Application certificate for notarization.",
+                            "公证需要 macOS 应用和 Developer ID Application 证书。")
                     }
-                    progress("正在验证公证凭据…")
+                    progress(.checkingProfile)
                     try service.checkProfile(profile)
                 }
                 var result = try Signer.perform(input, sign: options, progress: progress)
@@ -212,10 +238,10 @@ struct Record: Codable, Identifiable {
                         job = try service.submit(file, profile: profile, progress: progress)
                         await record(
                             Record(
-                                id: recordID, file: file, signed: true, summary: "已提交至 Apple",
+                                id: recordID, file: file, signed: true, summary: Phrase.submitted.chinese,
                                 failed: false, mode: mode, job: job, pending: true))
                     }
-                    guard let job else { throw SigningError("未取得公证提交编号。") }
+                    guard let job else { throw SigningError("No notarization submission ID received.", "未取得公证提交编号。") }
                     try await service.finish(job, progress: progress)
                     result = try Signer.perform(file, progress: progress)
                 }
@@ -226,23 +252,29 @@ struct Record: Codable, Identifiable {
             } catch {
                 let cancelled = error is CancellationError
                 let pending = job != nil && !(error is NotaryRejection)
-                let reason = cancelled ? "已停止本机任务。" : error.localizedDescription
-                let next = pending ? "\n可在「操作记录」继续公证，无需再次上传。" : ""
-                let saved = options != nil && file != input ? "\n保留已签名副本 \(file.lastPathComponent)" : ""
+                let reason = cancelled ? Phrase.stopped : Phrase(error: error)
+                let saved = options != nil && file != input
                 let entry = Record(
                     id: recordID, file: file, signed: signing,
-                    summary: String(reason.prefix(1200)), failed: !pending,
-                    mode: mode, job: job, pending: pending)
-                if cancelled && !pending && saved.isEmpty {
+                    summary: String(reason.chinese.prefix(1200)), failed: !pending,
+                    mode: mode, job: job, pending: pending,
+                    englishSummary: String(reason.english.prefix(1200)))
+                if cancelled && !pending && !saved {
                     await finish(nil, nil, nil)
                 } else {
-                    await finish(nil, entry, reason + saved + next)
+                    var lines = [reason]
+                    if saved { lines.append(.savedCopy(file.lastPathComponent)) }
+                    if pending { lines.append(.resumeHint) }
+                    await finish(
+                        nil, entry,
+                        Phrase(
+                            lines.map(\.english).joined(separator: "\n"), lines.map(\.chinese).joined(separator: "\n")))
                 }
             }
         }
     }
 
-    private func finish(_ result: Report?, _ entry: Record?, _ error: String?) {
+    private func finish(_ result: Report?, _ entry: Record?, _ error: Phrase?) {
         if let entry { record(entry) }
         report = result
         message = error

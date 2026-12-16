@@ -19,8 +19,8 @@ public struct NotaryJob: Codable, Sendable {
     let cdHash: String
 }
 
-public struct NotaryRejection: LocalizedError, Sendable {
-    public let errorDescription: String?
+public struct NotaryRejection: LocalizedIssue, Sendable {
+    public let message: Phrase
 }
 
 public struct NotaryService: Sendable {
@@ -51,8 +51,10 @@ public struct NotaryService: Sendable {
         _ = try run("xcrun", ["--find", "stapler"])
         do {
             _ = try run("xcrun", ["notarytool", "history", "--keychain-profile", profile, "--output-format", "json"])
-        } catch let error as SigningError where error.localizedDescription.contains("No Keychain password item") {
-            throw SigningError("钥匙串中找不到「\(profile)」。请确认名称，或在终端运行配置命令后重试。")
+        } catch let error as SigningError where error.message.english.contains("No Keychain password item") {
+            throw SigningError(
+                "Keychain profile “\(profile)” was not found. Check the name or run the setup command in Terminal.",
+                "钥匙串中找不到「\(profile)」。请确认名称，或在终端运行配置命令后重试。")
         }
     }
 
@@ -60,7 +62,7 @@ public struct NotaryService: Sendable {
         guard !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             !profile.hasPrefix("-"), !profile.contains(where: \.isNewline)
         else {
-            throw SigningError("请填写 notarytool 钥匙串配置名称。")
+            throw SigningError("Enter your notarytool Keychain profile name.", "请填写 notarytool 钥匙串配置名称。")
         }
     }
 
@@ -73,7 +75,7 @@ public struct NotaryService: Sendable {
         guard app.pathExtension.lowercased() == "app",
             try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
         else {
-            throw SigningError("公证仅支持 macOS 应用副本。")
+            throw SigningError("Only macOS app copies can be notarized.", "公证仅支持 macOS 应用副本。")
         }
         _ = try run("codesign", ["--verify", "--strict", "--deep", "--all-architectures", app.path])
         let details = try run("codesign", ["-dvvv", app.path])
@@ -84,7 +86,9 @@ public struct NotaryService: Sendable {
             let hash = lines.first(where: { $0.hasPrefix("CDHash=") })?.dropFirst(7),
             !hash.isEmpty
         else {
-            throw SigningError("自动公证要求 Developer ID Application 签名、安全时间戳和强化运行时。")
+            throw SigningError(
+                "Notarization requires a Developer ID Application signature, a secure timestamp and the hardened runtime.",
+                "自动公证要求 Developer ID Application 签名、安全时间戳和强化运行时。")
         }
         return String(hash)
     }
@@ -99,10 +103,10 @@ public struct NotaryService: Sendable {
             attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: directory) }
         let archive = directory.appendingPathComponent(file.deletingPathExtension().lastPathComponent + ".zip")
-        progress("正在打包签名副本…")
+        progress(Phrase("Archiving signed app…", "正在打包签名副本…"))
         _ = try run("ditto", ["-c", "-k", "--keepParent", file.path, archive.path])
         try Task.checkCancellation()
-        progress("正在上传至 Apple 公证服务…")
+        progress(Phrase("Uploading to Apple…", "正在上传至 Apple 公证服务…"))
         let data = try run(
             "xcrun",
             [
@@ -110,7 +114,9 @@ public struct NotaryService: Sendable {
                 "--keychain-profile", profile, "--output-format", "json",
             ])
         guard let receipt = try? JSONDecoder().decode(Submission.self, from: data) else {
-            throw SigningError("未能取得公证提交编号。请先通过 notarytool history 核对提交记录，避免重复上传。")
+            throw SigningError(
+                "No submission ID received. Check notarytool history before submitting again.",
+                "未能取得公证提交编号。请先通过 notarytool history 核对提交记录，避免重复上传。")
         }
         return NotaryJob(id: receipt.id, file: file, profile: profile, cdHash: hash)
     }
@@ -121,7 +127,7 @@ public struct NotaryService: Sendable {
         for index in 0..<attempts {
             try Task.checkCancellation()
             if index > 0 { try await delay() }
-            progress("等待 Apple 公证结果 · \(id.prefix(8))…")
+            progress(Phrase("Waiting for Apple · \(id.prefix(8))…", "等待 Apple 公证结果 · \(id.prefix(8))…"))
             let data = try run(
                 "xcrun",
                 [
@@ -130,33 +136,43 @@ public struct NotaryService: Sendable {
                 ])
             guard let result = try? JSONDecoder().decode(Submission.self, from: data), result.id == job.id,
                 let status = result.status
-            else { throw SigningError("无法核对 Apple 返回的公证状态。") }
+            else {
+                throw SigningError("Could not verify the notarization status returned by Apple.", "无法核对 Apple 返回的公证状态。")
+            }
             switch status {
             case "In Progress": continue
             case "Accepted":
                 try Task.checkCancellation()
                 guard try signatureHash(job.file) == job.cdHash else {
-                    throw SigningError("签名副本已更改，无法为它附加本次公证票据。")
+                    throw SigningError(
+                        "The signed app has changed. This ticket cannot be attached to it.", "签名副本已更改，无法为它附加本次公证票据。")
                 }
-                progress("公证已通过，正在附加票据…")
+                progress(Phrase("Accepted. Attaching the ticket…", "公证已通过，正在附加票据…"))
                 _ = try run("xcrun", ["stapler", "staple", job.file.path])
-                progress("正在验证票据、签名和 Gatekeeper…")
+                progress(Phrase("Checking ticket, signature and Gatekeeper…", "正在验证票据、签名和 Gatekeeper…"))
                 _ = try run("xcrun", ["stapler", "validate", job.file.path])
                 guard try signatureHash(job.file) == job.cdHash else {
-                    throw SigningError("附加票据后签名发生变化，请重新检查输出。")
+                    throw SigningError(
+                        "The signature changed after stapling. Check the exported app.", "附加票据后签名发生变化，请重新检查输出。")
                 }
                 _ = try run("spctl", ["--assess", "--type", "execute", "--verbose=2", job.file.path])
                 return
             case "Invalid", "Rejected":
                 let reason = rejectionLog(job)
-                throw NotaryRejection(errorDescription: "Apple 未通过本次公证（\(status)）。\n\(reason)")
-            default: throw SigningError("Apple 返回的公证状态为 \(status)，请稍后再次查询。")
+                throw NotaryRejection(
+                    message: Phrase(
+                        "Apple rejected this submission (\(status)).\n\(reason.english)",
+                        "Apple 未通过本次公证（\(status)）。\n\(reason.chinese)"))
+            default:
+                throw SigningError(
+                    "Apple returned the status “\(status)”. Check again later.", "Apple 返回的公证状态为 \(status)，请稍后再次查询。")
             }
         }
-        throw SigningError("等待公证已超时，Apple 仍可能在处理。")
+        throw SigningError(
+            "Timed out waiting for notarization. Apple may still be processing the request.", "等待公证已超时，Apple 仍可能在处理。")
     }
 
-    private func rejectionLog(_ job: NotaryJob) -> String {
+    private func rejectionLog(_ job: NotaryJob) -> Phrase {
         struct Log: Decodable {
             struct Issue: Decodable {
                 let path: String?
@@ -174,10 +190,14 @@ public struct NotaryService: Sendable {
                 ]),
             let log = try? JSONDecoder().decode(Log.self, from: data)
         else {
-            return "未能下载日志，请用操作记录中的提交编号查询 notarytool log。"
+            return Phrase(
+                "Could not download the log. Use notarytool log with the submission ID in History.",
+                "未能下载日志，请用操作记录中的提交编号查询 notarytool log。")
         }
         let lines =
             log.issues?.prefix(5).map { [$0.path, $0.message].compactMap { $0 }.joined(separator: " · ") } ?? []
-        return lines.isEmpty ? (log.statusSummary ?? "请查看 Apple 的公证日志。") : lines.joined(separator: "\n")
+        if !lines.isEmpty { return Phrase(verbatim: lines.joined(separator: "\n")) }
+        if let summary = log.statusSummary { return Phrase(verbatim: summary) }
+        return Phrase("Check the Apple notarization log.", "请查看 Apple 的公证日志。")
     }
 }

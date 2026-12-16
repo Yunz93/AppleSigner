@@ -33,7 +33,9 @@ struct Profile {
             name.contains("Provisioning Profile Signing"),
             CMSDecoderCopyContent(decoder, &content) == errSecSuccess, let content
         else {
-            throw SigningError("无法验证描述文件的 CMS 签名或证书链。请重新从 Apple 下载 \(url.lastPathComponent)。")
+            throw SigningError(
+                "Cannot verify the CMS signature or certificate chain. Download \(url.lastPathComponent) from Apple again.",
+                "无法验证描述文件的 CMS 签名或证书链。请重新从 Apple 下载 \(url.lastPathComponent)。")
         }
         try self.init(fields: plist(content as Data), raw: bytes)
     }
@@ -47,7 +49,8 @@ struct Profile {
             let certificates = fields["DeveloperCertificates"] as? [Data],
             (fields["Platform"] as? [String])?.contains("iOS") == true
         else {
-            throw SigningError("需要有效的 iOS 描述文件（.mobileprovision）。")
+            throw SigningError(
+                "Choose a valid iOS provisioning profile (.mobileprovision).", "需要有效的 iOS 描述文件（.mobileprovision）。")
         }
         self.raw = raw
         self.allowed = allowed
@@ -68,15 +71,24 @@ struct Profile {
 
     static func choose(_ options: [Profile], bundleID: String, hash: String) throws -> Profile {
         let matching = options.filter { $0.covers(bundleID) }
-        guard !matching.isEmpty else { throw SigningError("没有匹配 \(bundleID) 的描述文件。请一并选择主应用与扩展的描述文件。") }
+        guard !matching.isEmpty else {
+            throw SigningError(
+                "No profile matches \(bundleID). Select profiles for the app and all its extensions.",
+                "没有匹配 \(bundleID) 的描述文件。请一并选择主应用与扩展的描述文件。")
+        }
         let active = matching.filter { $0.expires > Date() }
-        guard !active.isEmpty else { throw SigningError("\(bundleID) 的描述文件已过期。") }
+        guard !active.isEmpty else {
+            throw SigningError("The provisioning profile for \(bundleID) has expired.", "\(bundleID) 的描述文件已过期。")
+        }
         guard
             let best = active.filter({ $0.certificates.contains(hash) }).max(by: {
                 if $0.pattern.count == $1.pattern.count { return $0.expires < $1.expires }
                 return $0.pattern.count < $1.pattern.count
             })
-        else { throw SigningError("\(bundleID) 的描述文件未包含所选签名证书。") }
+        else {
+            throw SigningError(
+                "The profile for \(bundleID) does not include the selected certificate.", "\(bundleID) 的描述文件未包含所选签名证书。")
+        }
         return best
     }
 
@@ -94,12 +106,16 @@ struct Profile {
         guard claims["application-identifier"] as? String == "\(prefix).\(bundleID)",
             claims["com.apple.developer.team-identifier"] as? String == team
         else {
-            throw SigningError("\(bundleID) 的应用或团队标识与描述文件不符。")
+            throw SigningError(
+                "The app or team identifier for \(bundleID) does not match the profile.", "\(bundleID) 的应用或团队标识与描述文件不符。"
+            )
         }
         for (key, value) in claims {
             if key == "get-task-allow", value as? Bool == false { continue }
             guard let rule = allowed[key], Self.permits(value, rule: rule) else {
-                throw SigningError("\(bundleID) 请求的权限未获描述文件授权：\(key)")
+                throw SigningError(
+                    "The profile for \(bundleID) does not allow the entitlement \(key).",
+                    "\(bundleID) 请求的权限未获描述文件授权：\(key)")
             }
         }
     }

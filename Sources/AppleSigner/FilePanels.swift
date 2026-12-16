@@ -6,7 +6,7 @@ extension Model {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.applicationBundle, UTType(filenameExtension: "ipa") ?? .zip]
         panel.treatsFilePackagesAsDirectories = false
-        panel.prompt = "选择"
+        panel.prompt = text(.choose)
         if panel.runModal() == .OK { receive(panel.urls) }
     }
 
@@ -15,7 +15,7 @@ extension Model {
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
-        panel.prompt = "选择输出目录"
+        panel.prompt = text(.chooseOutput)
         if panel.runModal() == .OK {
             destination = panel.url
             report = nil
@@ -26,7 +26,7 @@ extension Model {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.allowedContentTypes = [UTType(filenameExtension: "mobileprovision") ?? .data]
-        panel.prompt = "选择描述文件"
+        panel.prompt = text(.chooseProfiles)
         if panel.runModal() == .OK {
             profiles = panel.urls
             report = nil
@@ -37,7 +37,7 @@ extension Model {
         if FileManager.default.fileExists(atPath: url.path) {
             NSWorkspace.shared.activateFileViewerSelecting([url])
         } else {
-            message = "找不到这个文件，它可能已被移动或删除。"
+            message = .missingFile
         }
     }
 }
