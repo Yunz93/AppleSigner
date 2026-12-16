@@ -9,7 +9,7 @@ AppleSigner is a native Mac app for signing and verifying macOS apps (`.app`) an
 **[Download AppleSigner 1.2.0 for Mac (DMG)](https://github.com/Yunz93/AppleSigner/releases/download/v1.2.0/AppleSigner-1.2.0-arm64.dmg)** · [Release notes and SHA-256 checksum](https://github.com/Yunz93/AppleSigner/releases/tag/v1.2.0)
 
 <p align="center">
-  <img src="Docs/AppleSigner.en.png" alt="The signing window with a file drop area, three signing modes, and an output folder selector" width="720">
+  <img src="Docs/AppleSigner.en.png" alt="Signing window in dark mode with a file drop area, three signing modes, and an output folder selector" width="720">
 </p>
 
 ## Download and install
@@ -50,7 +50,7 @@ xcrun notarytool store-credentials 'AppleSigner'
 Follow the prompts for the developer team that issued your certificate. If you use an Apple Account, enter an [app-specific password](https://account.apple.com/) at the secure prompt. Return to AppleSigner and click **Verify & Save**. AppleSigner checks access by querying your team's submission history.
 
 <p align="center">
-  <img src="Docs/Notarization.en.png" alt="Notarization mode with the Developer ID selector, Keychain profile setup, and automatic upload switched off" width="720">
+  <img src="Docs/Notarization.en.png" alt="Notarization settings in dark mode with the Developer ID selector, Keychain profile setup, and automatic upload switched off" width="720">
 </p>
 
 After Apple accepts a submission, AppleSigner attaches the ticket to the signed app and checks the ticket, code signature, and Gatekeeper assessment. Wait for these checks to finish before distributing the app.

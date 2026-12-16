@@ -9,7 +9,7 @@ AppleSigner 是一款原生 Mac 应用，用于签名和验证 macOS 应用（`.
 **[下载 AppleSigner 1.2.0（DMG）](https://github.com/Yunz93/AppleSigner/releases/download/v1.2.0/AppleSigner-1.2.0-arm64.dmg)** · [版本说明与 SHA-256 校验值](https://github.com/Yunz93/AppleSigner/releases/tag/v1.2.0)
 
 <p align="center">
-  <img src="Docs/AppleSigner.png" alt="应用签名主界面，可拖入文件、切换三种签名模式并选择输出位置" width="720">
+  <img src="Docs/AppleSigner.png" alt="深色模式下的应用签名主界面，可拖入文件、切换三种签名模式并选择输出位置" width="720">
 </p>
 
 ## 下载与安装
@@ -50,7 +50,7 @@ xcrun notarytool store-credentials 'AppleSigner'
 按照提示选择与证书对应的开发者团队。如果使用 Apple 账户认证，在终端的安全提示中输入 [App 专用密码](https://account.apple.com/)。回到 AppleSigner 点击「验证并保存」，应用会查询团队的公证提交历史，确认凭据可用。
 
 <p align="center">
-  <img src="Docs/Notarization.png" alt="自动公证模式，可选择 Developer ID 证书、配置钥匙串凭据，拖入后自动上传默认关闭" width="720">
+  <img src="Docs/Notarization.png" alt="深色模式下的自动公证设置，可选择 Developer ID 证书、配置钥匙串凭据，拖入后自动上传默认关闭" width="720">
 </p>
 
 Apple 批准后，AppleSigner 会给签名副本附加公证票据，并检查票据、代码签名和 Gatekeeper 评估结果。请等这些检查全部通过后再分发。
