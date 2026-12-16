@@ -1,27 +1,28 @@
 # AppleSigner
 
-[English](README.md) · **简体中文** · [构建与安装](#构建与安装) · [反馈问题](https://github.com/Yunz93/AppleSigner/issues)
+[English](README.md) · **简体中文** · [下载与安装](#下载与安装) · [从源码构建](#从源码构建) · [反馈问题](https://github.com/Yunz93/AppleSigner/issues)
 
 AppleSigner 是一款原生 Mac 应用，用于签名和验证 macOS 应用（`.app`）与 iOS 开发包（`.ipa`）。拖入文件，选择钥匙串里的签名身份，即可生成通过验证的副本，原文件保持不变。如果你准备在 Mac App Store 之外分发应用，还可以让 AppleSigner 自动提交 Apple 公证并附加票据。
 
-**macOS 14 或更高版本** · **简体中文界面** · **Apache 2.0**
+**Apple 芯片（arm64）** · **macOS 14 或更高版本** · **简体中文与英文界面** · **Apache 2.0**
+
+**[下载 AppleSigner 1.2.0（DMG）](https://github.com/Yunz93/AppleSigner/releases/download/v1.2.0/AppleSigner-1.2.0-arm64.dmg)** · [版本说明与 SHA-256 校验值](https://github.com/Yunz93/AppleSigner/releases/tag/v1.2.0)
 
 <p align="center">
   <img src="Docs/AppleSigner.png" alt="应用签名主界面，可拖入文件、切换三种签名模式并选择输出位置" width="720">
 </p>
 
-## 构建与安装
+## 下载与安装
 
-当前提供源码。请在 Mac 上安装 Xcode 16 或更高版本，使用 Swift 6 构建。在「终端」中运行以下命令，无需下载第三方依赖。
+1. 下载上方的 DMG，适用于搭载 Apple 芯片、运行 macOS 14 或更高版本的 Mac。应用与磁盘映像均已通过 Developer ID 签名和 Apple 公证。
+2. 打开 DMG，将 **AppleSigner** 拖入 **Applications（应用程序）**。升级时请先退出旧版，再选择「替换」。
+3. 推出磁盘映像，从「应用程序」打开 AppleSigner。首次使用可在「签名验证」中选择一个已签名的应用，点击「开始验证」，无需自己的开发者证书。
 
-```sh
-git clone https://github.com/Yunz93/AppleSigner.git
-cd AppleSigner
-./Scripts/build.sh
-open dist/AppleSigner.app
-```
+要为自己的应用签名，请根据下表选择所需证书。自动公证还需要 Xcode 提供的 `notarytool` 和 `stapler`。
 
-脚本会为当前 Mac 构建一个临时签名版本。要长期使用，可退出 AppleSigner，在访达中将 `dist/AppleSigner.app` 拖入「应用程序」文件夹。也可以用 Xcode 打开 `Package.swift`。在项目根目录执行 `swift test` 即可运行测试。
+## 切换界面语言
+
+AppleSigner 默认按 Mac 的首选语言顺序选择中文或英文。如果两者都不在列表中，则使用英文。点击侧栏底部的地球图标，或打开菜单栏的 **AppleSigner → 语言**，可以选择 **跟随系统**、**简体中文** 或 **English**。切换立即生效，下次启动时会保留选择。macOS 系统控件和 Apple 工具返回的诊断信息可能仍会显示原文。
 
 ## 签名 Mac 应用
 
@@ -70,6 +71,19 @@ AppleSigner 会保留原有 Bundle ID，检查描述文件有效性、证书匹�
 <p align="center">
   <img src="Docs/Verification.png" alt="深色模式下的验签结果，显示文件名、应用标识、签名组件数量和临时签名身份" width="720">
 </p>
+
+## 从源码构建
+
+使用 Xcode 16 或更高版本和 Swift 6 构建，无需第三方依赖。
+
+```sh
+git clone https://github.com/Yunz93/AppleSigner.git
+cd AppleSigner
+./Scripts/build.sh
+open dist/AppleSigner.app
+```
+
+脚本会为当前 Mac 构建一个临时签名版本。要长期使用，可退出 AppleSigner，在访达中将 `dist/AppleSigner.app` 拖入「应用程序」文件夹。也可以用 Xcode 打开 `Package.swift`。在项目根目录执行 `swift test` 即可运行测试。
 
 ## 隐私与反馈
 
