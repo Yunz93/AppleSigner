@@ -1,5 +1,5 @@
-import SwiftUI
 import SignerCore
+import SwiftUI
 
 struct Certificates: View {
     let model: Model
@@ -27,7 +27,9 @@ struct Certificates: View {
                         }
                         if identity == .local { Text("仅限 Mac 本机测试，无开发者身份。").foregroundStyle(.secondary) }
                         HStack {
-                            let chosen = identity == .local ? model.mode == .local : (model.mode == .developer && model.macKey == identity.id)
+                            let chosen =
+                                identity == .local
+                                ? model.mode == .local : (model.mode == .developer && model.macKey == identity.id)
                             Button(chosen ? "已设为 macOS 默认" : "设为 macOS 默认") {
                                 model.select(identity, mobile: false)
                             }.disabled(chosen)
@@ -50,16 +52,22 @@ struct HistoryView: View {
     let model: Model
     var body: some View {
         if model.history.isEmpty {
-            ContentUnavailableView("暂无操作记录", systemImage: "clock.arrow.circlepath",
-                                   description: Text("最近 50 次签名和验证的结果会保存在本机。"))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            ContentUnavailableView(
+                "暂无操作记录", systemImage: "clock.arrow.circlepath",
+                description: Text("最近 50 次签名和验证的结果会保存在本机。")
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     ForEach(model.history) { entry in
                         HStack(spacing: 13) {
-                            Image(systemName: entry.pending == true ? "clock" : (entry.failed ? "exclamationmark.circle" : "checkmark.circle"))
-                                .font(.title2).foregroundStyle(entry.pending == true ? Color.ink : (entry.failed ? Color.orange : .green))
+                            Image(
+                                systemName: entry.pending == true
+                                    ? "clock" : (entry.failed ? "exclamationmark.circle" : "checkmark.circle")
+                            )
+                            .font(.title2).foregroundStyle(
+                                entry.pending == true ? Color.ink : (entry.failed ? Color.orange : .green))
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(entry.file.lastPathComponent).font(.headline).lineLimit(1).truncationMode(.middle)
                                 let action = entry.mode?.title ?? (entry.signed ? "签名" : "验证")
@@ -76,8 +84,12 @@ struct HistoryView: View {
                             if entry.pending == true {
                                 Button("继续公证") { model.resume(entry) }.disabled(model.busy)
                             }
-                            Button { model.reveal(entry.file) } label: { Image(systemName: "magnifyingglass") }
-                                .help("在访达中显示").accessibilityLabel("在访达中显示")
+                            Button {
+                                model.reveal(entry.file)
+                            } label: {
+                                Image(systemName: "magnifyingglass")
+                            }
+                            .help("在访达中显示").accessibilityLabel("在访达中显示")
                         }.padding(.vertical, 13)
                         Divider()
                     }
@@ -97,7 +109,10 @@ struct Guide: View {
             Text("「签名 + 自动公证」仅用于 macOS。首次使用请配置钥匙串凭据。点击「签名并公证」会上传副本，拖入自动上传需单独开启。中断后可在「操作记录」继续已提交的任务。")
             Text("iOS 需提供未加密的开发包及匹配的描述文件。主应用与扩展的描述文件可一次多选，未匹配的目标会尝试使用内嵌文件。")
             Text("「签名验证」单独检查代码完整性。自动公证还会检查票据和本机 Gatekeeper 结果。操作记录包含文件路径，可在记录页清空。")
-            HStack { Spacer(); Button("完成") { dismiss() }.keyboardShortcut(.defaultAction) }
+            HStack {
+                Spacer()
+                Button("完成") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
         }.lineSpacing(3).padding(26).frame(width: 462)
     }
 }

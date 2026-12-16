@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 import Security
 
+// Match the certificate identifier used by security find-identity and codesign.
 func fingerprint(_ data: Data) -> String {
     Insecure.SHA1.hash(data: data).map { String(format: "%02X", $0) }.joined()
 }
@@ -22,14 +23,16 @@ struct Profile {
         var content: CFData?
         var signer: SecCertificate?
         guard !bytes.isEmpty, CMSDecoderCreate(&decoder) == errSecSuccess, let decoder,
-              bytes.withUnsafeBytes({ CMSDecoderUpdateMessage(decoder, $0.baseAddress!, $0.count) }) == errSecSuccess,
-              CMSDecoderFinalizeMessage(decoder) == errSecSuccess,
-              CMSDecoderCopySignerStatus(decoder, 0, SecPolicyCreateBasicX509(), true, &status, nil, nil) == errSecSuccess,
-              status == .valid,
-              CMSDecoderCopySignerCert(decoder, 0, &signer) == errSecSuccess, let signer,
-              let name = SecCertificateCopySubjectSummary(signer) as String?,
-              name.contains("Provisioning Profile Signing"),
-              CMSDecoderCopyContent(decoder, &content) == errSecSuccess, let content else {
+            bytes.withUnsafeBytes({ CMSDecoderUpdateMessage(decoder, $0.baseAddress!, $0.count) }) == errSecSuccess,
+            CMSDecoderFinalizeMessage(decoder) == errSecSuccess,
+            CMSDecoderCopySignerStatus(decoder, 0, SecPolicyCreateBasicX509(), true, &status, nil, nil)
+                == errSecSuccess,
+            status == .valid,
+            CMSDecoderCopySignerCert(decoder, 0, &signer) == errSecSuccess, let signer,
+            let name = SecCertificateCopySubjectSummary(signer) as String?,
+            name.contains("Provisioning Profile Signing"),
+            CMSDecoderCopyContent(decoder, &content) == errSecSuccess, let content
+        else {
             throw SigningError("无法验证描述文件的 CMS 签名或证书链。请重新从 Apple 下载 \(url.lastPathComponent)。")
         }
         try self.init(fields: plist(content as Data), raw: bytes)
@@ -37,12 +40,13 @@ struct Profile {
 
     init(fields: Plist, raw: Data = Data()) throws {
         guard let allowed = fields["Entitlements"] as? Plist,
-              let pattern = allowed["application-identifier"] as? String,
-              let prefix = (fields["ApplicationIdentifierPrefix"] as? [String])?.first,
-              let team = (fields["TeamIdentifier"] as? [String])?.first,
-              let expires = fields["ExpirationDate"] as? Date,
-              let certificates = fields["DeveloperCertificates"] as? [Data],
-              (fields["Platform"] as? [String])?.contains("iOS") == true else {
+            let pattern = allowed["application-identifier"] as? String,
+            let prefix = (fields["ApplicationIdentifierPrefix"] as? [String])?.first,
+            let team = (fields["TeamIdentifier"] as? [String])?.first,
+            let expires = fields["ExpirationDate"] as? Date,
+            let certificates = fields["DeveloperCertificates"] as? [Data],
+            (fields["Platform"] as? [String])?.contains("iOS") == true
+        else {
             throw SigningError("需要有效的 iOS 描述文件（.mobileprovision）。")
         }
         self.raw = raw
@@ -67,10 +71,12 @@ struct Profile {
         guard !matching.isEmpty else { throw SigningError("没有匹配 \(bundleID) 的描述文件。请一并选择主应用与扩展的描述文件。") }
         let active = matching.filter { $0.expires > Date() }
         guard !active.isEmpty else { throw SigningError("\(bundleID) 的描述文件已过期。") }
-        guard let best = active.filter({ $0.certificates.contains(hash) }).max(by: {
-            if $0.pattern.count == $1.pattern.count { return $0.expires < $1.expires }
-            return $0.pattern.count < $1.pattern.count
-        }) else { throw SigningError("\(bundleID) 的描述文件未包含所选签名证书。") }
+        guard
+            let best = active.filter({ $0.certificates.contains(hash) }).max(by: {
+                if $0.pattern.count == $1.pattern.count { return $0.expires < $1.expires }
+                return $0.pattern.count < $1.pattern.count
+            })
+        else { throw SigningError("\(bundleID) 的描述文件未包含所选签名证书。") }
         return best
     }
 
@@ -86,7 +92,8 @@ struct Profile {
 
     func validate(_ claims: Plist, bundleID: String) throws {
         guard claims["application-identifier"] as? String == "\(prefix).\(bundleID)",
-              claims["com.apple.developer.team-identifier"] as? String == team else {
+            claims["com.apple.developer.team-identifier"] as? String == team
+        else {
             throw SigningError("\(bundleID) 的应用或团队标识与描述文件不符。")
         }
         for (key, value) in claims {

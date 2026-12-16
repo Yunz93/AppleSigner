@@ -8,6 +8,6 @@ let package = Package(
     targets: [
         .target(name: "SignerCore"),
         .executableTarget(name: "AppleSigner", dependencies: ["SignerCore"]),
-        .testTarget(name: "SignerCoreTests", dependencies: ["SignerCore"])
+        .testTarget(name: "SignerCoreTests", dependencies: ["SignerCore"]),
     ]
 )

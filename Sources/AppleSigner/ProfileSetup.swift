@@ -1,5 +1,5 @@
-import SwiftUI
 import SignerCore
+import SwiftUI
 
 extension SigningMode {
     var title: String {
@@ -34,7 +34,10 @@ struct ProfileSetup: View {
             Text("填写 notarytool 已保存的钥匙串配置名称。验证时会向 Apple 查询提交历史，不会上传应用。")
                 .fixedSize(horizontal: false, vertical: true)
             TextField("钥匙串配置名称", text: $name).textFieldStyle(.roundedBorder)
-                .disabled(checking).onChange(of: name) { copied = false; failure = nil }
+                .disabled(checking).onChange(of: name) {
+                    copied = false
+                    failure = nil
+                }
             Divider()
             Text("首次使用").font(.headline)
             Text("将下方命令复制到「终端」运行，按提示输入 Apple 账户、团队 ID 和 App 专用密码。完成后回到这里验证。")

@@ -1,5 +1,5 @@
-import SwiftUI
 import SignerCore
+import SwiftUI
 
 @main
 struct AppleSigner: App {

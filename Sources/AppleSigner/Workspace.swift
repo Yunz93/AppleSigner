@@ -1,5 +1,5 @@
-import SwiftUI
 import SignerCore
+import SwiftUI
 
 struct DropArea: View {
     let model: Model
@@ -40,7 +40,9 @@ struct DropArea: View {
                     .font(.system(size: 18, weight: .semibold)).padding(.top, 8)
                 Text("支持 macOS (.app) 和 iOS (.ipa)")
                     .font(.system(size: 13)).foregroundStyle(.secondary).padding(.top, 6)
-                Button { model.open() } label: {
+                Button {
+                    model.open()
+                } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "folder").foregroundStyle(Color.ink)
                         Text("选择文件").fontWeight(.medium)
@@ -55,11 +57,18 @@ struct DropArea: View {
         }
         .padding(.horizontal, 22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(LinearGradient(colors: [Color.ink.opacity(targeted ? 0.14 : 0.032),
-                                           Color.ink.opacity(targeted ? 0.19 : 0.065)],
-                                   startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 17))
-        .overlay(RoundedRectangle(cornerRadius: 17).strokeBorder(Color.ink.opacity(targeted ? 1 : 0.35),
-                 style: StrokeStyle(lineWidth: targeted ? 2 : 1.2, dash: [6, 5])))
+        .background(
+            LinearGradient(
+                colors: [
+                    Color.ink.opacity(targeted ? 0.14 : 0.032),
+                    Color.ink.opacity(targeted ? 0.19 : 0.065),
+                ],
+                startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 17)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 17).strokeBorder(
+                Color.ink.opacity(targeted ? 1 : 0.35),
+                style: StrokeStyle(lineWidth: targeted ? 2 : 1.2, dash: [6, 5])))
     }
 }
 
@@ -70,7 +79,9 @@ struct Configuration: View {
             HStack {
                 Text("签名配置").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Button { Task { await model.refresh() } } label: {
+                Button {
+                    Task { await model.refresh() }
+                } label: {
                     Label("刷新证书", systemImage: "arrow.clockwise").font(.system(size: 12))
                 }.buttonStyle(.plain).foregroundStyle(.secondary).disabled(model.loading)
             }
@@ -88,7 +99,9 @@ struct Configuration: View {
                 }
                 if model.notarizing {
                     row("key", "公证凭据") {
-                        Button { model.showProfile = true } label: {
+                        Button {
+                            model.showProfile = true
+                        } label: {
                             HStack(spacing: 7) {
                                 Text(model.notaryProfile.isEmpty ? "配置钥匙串凭据" : model.notaryProfile)
                                     .lineLimit(1).truncationMode(.middle)
@@ -100,7 +113,10 @@ struct Configuration: View {
                 }
                 row("folder", "输出位置") {
                     Menu {
-                        Button("原文件所在目录") { model.destination = nil; model.report = nil }
+                        Button("原文件所在目录") {
+                            model.destination = nil
+                            model.report = nil
+                        }
                         Button("选择其他目录…") { model.chooseFolder() }
                     } label: {
                         dropdown(model.destination?.path ?? "原文件所在目录")
@@ -111,17 +127,24 @@ struct Configuration: View {
                 if model.mobile {
                     row("doc.badge.gearshape", "描述文件") {
                         Menu {
-                            Button("使用内嵌描述文件") { model.profiles = []; model.report = nil }
+                            Button("使用内嵌描述文件") {
+                                model.profiles = []
+                                model.report = nil
+                            }
                             Button("选择描述文件（可多选）…") { model.chooseProfiles() }
                         } label: {
-                            dropdown(model.profiles.isEmpty ? "使用内嵌描述文件" :
-                                        model.profiles.count > 1 ? "已选 \(model.profiles.count) 个文件" :
-                                        model.profiles.first?.lastPathComponent ?? "")
+                            dropdown(
+                                model.profiles.isEmpty
+                                    ? "使用内嵌描述文件"
+                                    : model.profiles.count > 1
+                                        ? "已选 \(model.profiles.count) 个文件"
+                                        : model.profiles.first?.lastPathComponent ?? "")
                         }.menuStyle(.borderlessButton).menuIndicator(.hidden)
                     }
                 } else {
                     row("bolt", model.notarizing ? "拖入后自动签名并上传" : "拖入后自动签名") {
-                        Toggle(model.notarizing ? "自动提交 Apple 公证" : "拖入后自动签名", isOn: $model.autoRun).labelsHidden().toggleStyle(.switch)
+                        Toggle(model.notarizing ? "自动提交 Apple 公证" : "拖入后自动签名", isOn: $model.autoRun).labelsHidden()
+                            .toggleStyle(.switch)
                             .controlSize(.small).disabled(!model.configured && !model.autoRun)
                             .help(model.notarizing ? "开启后，拖入 .app 会自动上传签名副本至 Apple" : "拖入 .app 后，直接用已选身份签名")
                     }
@@ -136,16 +159,23 @@ struct Configuration: View {
         row("person.text.rectangle", "签名证书") {
             Menu {
                 ForEach(model.options) { identity in
-                    Button { model.select(identity, mobile: model.mobile) } label: {
-                        if model.selected == identity { Label(identity.name, systemImage: "checkmark") }
-                        else { Text(identity.name) }
+                    Button {
+                        model.select(identity, mobile: model.mobile)
+                    } label: {
+                        if model.selected == identity {
+                            Label(identity.name, systemImage: "checkmark")
+                        } else {
+                            Text(identity.name)
+                        }
                     }
                 }
                 Divider()
                 Button("查看签名证书…") { model.switchTo(.keys) }
             } label: {
-                dropdown(model.loading ? "正在读取钥匙串…" :
-                          model.selected?.name ?? (model.notarizing ? "选择 Developer ID Application" : "选择签名证书"))
+                dropdown(
+                    model.loading
+                        ? "正在读取钥匙串…"
+                        : model.selected?.name ?? (model.notarizing ? "选择 Developer ID Application" : "选择签名证书"))
             }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: false, vertical: true)
                 .help(model.selected?.name ?? "从钥匙串选择证书")
         }

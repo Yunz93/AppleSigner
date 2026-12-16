@@ -1,10 +1,12 @@
-import AppKit
-import SwiftUI
-import UniformTypeIdentifiers
+import Foundation
+import Observation
 import SignerCore
 
 enum Page: String, CaseIterable {
-    case sign = "应用签名", verify = "签名验证", keys = "签名证书", history = "操作记录"
+    case sign = "应用签名"
+    case verify = "签名验证"
+    case keys = "签名证书"
+    case history = "操作记录"
     var icon: String {
         switch self {
         case .sign: "signature"
@@ -39,8 +41,10 @@ struct Record: Codable, Identifiable {
     var status = ""
     var worker: Task<Void, Never>?
     var showProfile = false
-    var mode = SigningMode(rawValue: UserDefaults.standard.string(forKey: "macMode") ?? "")
-        ?? (["", "-"].contains(UserDefaults.standard.string(forKey: "macKey") ?? "") ? .local : .developer) {
+    var mode =
+        SigningMode(rawValue: UserDefaults.standard.string(forKey: "macMode") ?? "")
+        ?? (["", "-"].contains(UserDefaults.standard.string(forKey: "macKey") ?? "") ? .local : .developer)
+    {
         didSet {
             UserDefaults.standard.set(mode.rawValue, forKey: "macMode")
             report = nil
@@ -59,7 +63,9 @@ struct Record: Codable, Identifiable {
         didSet { UserDefaults.standard.set(autoSubmit, forKey: "autoSubmit") }
     }
     var showHelp = false
-    var history = (try? JSONDecoder().decode([Record].self, from: UserDefaults.standard.data(forKey: "history") ?? Data())) ?? [] {
+    var history =
+        (try? JSONDecoder().decode([Record].self, from: UserDefaults.standard.data(forKey: "history") ?? Data())) ?? []
+    {
         didSet { UserDefaults.standard.set(try? JSONEncoder().encode(history), forKey: "history") }
     }
     var macKey = UserDefaults.standard.string(forKey: "macKey") ?? "" {
@@ -86,7 +92,9 @@ struct Record: Codable, Identifiable {
             if notarizing {
                 if newValue { notaryKey = selected?.id ?? "" }
                 autoSubmit = newValue
-            } else { automatic = newValue }
+            } else {
+                automatic = newValue
+            }
         }
     }
     var options: [Identity] {
@@ -131,7 +139,8 @@ struct Record: Codable, Identifiable {
     func receive(_ urls: [URL], dropped: Bool = false) {
         guard !busy else { return }
         guard urls.count == 1, let url = urls.first, url.isFileURL,
-              ["app", "ipa"].contains(url.pathExtension.lowercased()) else {
+            ["app", "ipa"].contains(url.pathExtension.lowercased())
+        else {
             message = "请一次选择一个 macOS .app 或 iOS .ipa 文件。"
             return
         }
@@ -139,40 +148,16 @@ struct Record: Codable, Identifiable {
         source = url
         report = nil
         if dropped && autoRun && !mobile && page == .sign {
-            if ready { run() }
-            else { message = "未自动开始，请检查证书和签名配置后手动开始。" }
+            if ready { run() } else { message = "未自动开始，请检查证书和签名配置后手动开始。" }
         }
     }
 
-    func open() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.applicationBundle, UTType(filenameExtension: "ipa") ?? .zip]
-        panel.treatsFilePackagesAsDirectories = false
-        panel.prompt = "选择"
-        if panel.runModal() == .OK { receive(panel.urls) }
-    }
-
-    func chooseFolder() {
-        let panel = NSOpenPanel()
-        panel.canChooseFiles = false
-        panel.canChooseDirectories = true
-        panel.canCreateDirectories = true
-        panel.prompt = "选择输出目录"
-        if panel.runModal() == .OK { destination = panel.url; report = nil }
-    }
-
-    func chooseProfiles() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.allowedContentTypes = [UTType(filenameExtension: "mobileprovision") ?? .data]
-        panel.prompt = "选择描述文件"
-        if panel.runModal() == .OK { profiles = panel.urls; report = nil }
-    }
-
     func select(_ identity: Identity, mobile: Bool) {
-        if mobile { iosKey = identity.id }
-        else if notarizing && identity.developerID { notaryKey = identity.id }
-        else {
+        if mobile {
+            iosKey = identity.id
+        } else if notarizing && identity.developerID {
+            notaryKey = identity.id
+        } else {
             mode = identity == .local ? .local : .developer
             if identity != .local { macKey = identity.id }
         }
@@ -182,9 +167,12 @@ struct Record: Codable, Identifiable {
     func run() {
         guard page.operation, ready, let source else { return }
         let signing = page == .sign
-        let options = signing ? selected.map {
-            SignOptions(identity: $0, profiles: profiles, directory: destination ?? source.deletingLastPathComponent())
-        } : nil
+        var options: SignOptions?
+        if signing {
+            guard let selected else { return }
+            let folder = destination ?? source.deletingLastPathComponent()
+            options = SignOptions(identity: selected, profiles: profiles, directory: folder)
+        }
         start(source, options: options, mode: signing && !mobile ? mode : nil, resume: nil)
     }
 
@@ -222,15 +210,18 @@ struct Record: Codable, Identifiable {
                 if mode == .notarize {
                     if job == nil {
                         job = try service.submit(file, profile: profile, progress: progress)
-                        await record(Record(id: recordID, file: file, signed: true, summary: "已提交至 Apple",
-                                            failed: false, mode: mode, job: job, pending: true))
+                        await record(
+                            Record(
+                                id: recordID, file: file, signed: true, summary: "已提交至 Apple",
+                                failed: false, mode: mode, job: job, pending: true))
                     }
                     guard let job else { throw SigningError("未取得公证提交编号。") }
                     try await service.finish(job, progress: progress)
                     result = try Signer.perform(file, progress: progress)
                 }
-                let entry = Record(id: recordID, file: file, signed: signing, summary: result.bundleID,
-                                   failed: false, mode: mode, job: job)
+                let entry = Record(
+                    id: recordID, file: file, signed: signing, summary: result.bundleID,
+                    failed: false, mode: mode, job: job)
                 await finish(result, entry, nil)
             } catch {
                 let cancelled = error is CancellationError
@@ -238,11 +229,15 @@ struct Record: Codable, Identifiable {
                 let reason = cancelled ? "已停止本机任务。" : error.localizedDescription
                 let next = pending ? "\n可在「操作记录」继续公证，无需再次上传。" : ""
                 let saved = options != nil && file != input ? "\n保留已签名副本 \(file.lastPathComponent)" : ""
-                let entry = Record(id: recordID, file: file, signed: signing,
-                                   summary: String(reason.prefix(1200)), failed: !pending,
-                                   mode: mode, job: job, pending: pending)
-                if cancelled && !pending && saved.isEmpty { await finish(nil, nil, nil) }
-                else { await finish(nil, entry, reason + saved + next) }
+                let entry = Record(
+                    id: recordID, file: file, signed: signing,
+                    summary: String(reason.prefix(1200)), failed: !pending,
+                    mode: mode, job: job, pending: pending)
+                if cancelled && !pending && saved.isEmpty {
+                    await finish(nil, nil, nil)
+                } else {
+                    await finish(nil, entry, reason + saved + next)
+                }
             }
         }
     }
@@ -258,9 +253,4 @@ struct Record: Codable, Identifiable {
         history = [entry] + history.filter { $0.id != entry.id }.prefix(49)
     }
 
-    func reveal(_ url: URL) {
-        if FileManager.default.fileExists(atPath: url.path) {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
-        } else { message = "找不到这个文件，它可能已被移动或删除。" }
-    }
 }

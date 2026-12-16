@@ -30,13 +30,14 @@ public struct NotaryService: Sendable {
     private let attempts: Int
 
     public init() {
-        self.init(run: { name, args in
-            // Preserve Apple's receipt even if the user stops waiting during the upload.
-            let submitting = name == "xcrun" && args.starts(with: ["notarytool", "submit"])
-            let output = try Tool.run(name, args, keepResponse: submitting)
-            if name == "codesign", args.first == "-dvvv" { return Data(output.diagnostic.utf8) }
-            return output.data
-        }, delay: { try await Task.sleep(for: .seconds(15)) }, attempts: 241)
+        self.init(
+            run: { name, args in
+                // Preserve Apple's receipt even if the user stops waiting during the upload.
+                let submitting = name == "xcrun" && args.starts(with: ["notarytool", "submit"])
+                let output = try Tool.run(name, args, keepResponse: submitting)
+                if name == "codesign", args.first == "-dvvv" { return Data(output.diagnostic.utf8) }
+                return output.data
+            }, delay: { try await Task.sleep(for: .seconds(15)) }, attempts: 241)
     }
 
     init(run: @escaping Command, delay: @escaping @Sendable () async throws -> Void, attempts: Int) {
@@ -57,7 +58,8 @@ public struct NotaryService: Sendable {
 
     private func validateName(_ profile: String) throws {
         guard !profile.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              !profile.hasPrefix("-"), !profile.contains(where: \.isNewline) else {
+            !profile.hasPrefix("-"), !profile.contains(where: \.isNewline)
+        else {
             throw SigningError("请填写 notarytool 钥匙串配置名称。")
         }
     }
@@ -69,17 +71,19 @@ public struct NotaryService: Sendable {
 
     private func signatureHash(_ app: URL) throws -> String {
         guard app.pathExtension.lowercased() == "app",
-              try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
+            try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
+        else {
             throw SigningError("公证仅支持 macOS 应用副本。")
         }
         _ = try run("codesign", ["--verify", "--strict", "--deep", "--all-architectures", app.path])
         let details = try run("codesign", ["-dvvv", app.path])
         let lines = String(decoding: details, as: UTF8.self).components(separatedBy: .newlines)
         guard lines.contains(where: { $0.hasPrefix("Authority=Developer ID Application:") }),
-              lines.contains(where: { $0.hasPrefix("Timestamp=") }),
-              lines.contains(where: { $0.hasPrefix("CodeDirectory ") && $0.contains("runtime") }),
-              let hash = lines.first(where: { $0.hasPrefix("CDHash=") })?.dropFirst(7),
-              !hash.isEmpty else {
+            lines.contains(where: { $0.hasPrefix("Timestamp=") }),
+            lines.contains(where: { $0.hasPrefix("CodeDirectory ") && $0.contains("runtime") }),
+            let hash = lines.first(where: { $0.hasPrefix("CDHash=") })?.dropFirst(7),
+            !hash.isEmpty
+        else {
             throw SigningError("自动公证要求 Developer ID Application 签名、安全时间戳和强化运行时。")
         }
         return String(hash)
@@ -90,16 +94,21 @@ public struct NotaryService: Sendable {
         try Task.checkCancellation()
         let hash = try signatureHash(file)
         let directory = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try files.createDirectory(at: directory, withIntermediateDirectories: false,
-                                  attributes: [.posixPermissions: 0o700])
+        try files.createDirectory(
+            at: directory, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: directory) }
         let archive = directory.appendingPathComponent(file.deletingPathExtension().lastPathComponent + ".zip")
         progress("正在打包签名副本…")
         _ = try run("ditto", ["-c", "-k", "--keepParent", file.path, archive.path])
         try Task.checkCancellation()
         progress("正在上传至 Apple 公证服务…")
-        let data = try run("xcrun", ["notarytool", "submit", archive.path, "--no-wait",
-                                     "--keychain-profile", profile, "--output-format", "json"])
+        let data = try run(
+            "xcrun",
+            [
+                "notarytool", "submit", archive.path, "--no-wait",
+                "--keychain-profile", profile, "--output-format", "json",
+            ])
         guard let receipt = try? JSONDecoder().decode(Submission.self, from: data) else {
             throw SigningError("未能取得公证提交编号。请先通过 notarytool history 核对提交记录，避免重复上传。")
         }
@@ -113,10 +122,15 @@ public struct NotaryService: Sendable {
             try Task.checkCancellation()
             if index > 0 { try await delay() }
             progress("等待 Apple 公证结果 · \(id.prefix(8))…")
-            let data = try run("xcrun", ["notarytool", "info", id, "--keychain-profile", job.profile,
-                                         "--output-format", "json"])
+            let data = try run(
+                "xcrun",
+                [
+                    "notarytool", "info", id, "--keychain-profile", job.profile,
+                    "--output-format", "json",
+                ])
             guard let result = try? JSONDecoder().decode(Submission.self, from: data), result.id == job.id,
-                  let status = result.status else { throw SigningError("无法核对 Apple 返回的公证状态。") }
+                let status = result.status
+            else { throw SigningError("无法核对 Apple 返回的公证状态。") }
             switch status {
             case "In Progress": continue
             case "Accepted":
@@ -144,16 +158,26 @@ public struct NotaryService: Sendable {
 
     private func rejectionLog(_ job: NotaryJob) -> String {
         struct Log: Decodable {
-            struct Issue: Decodable { let path: String?; let message: String }
+            struct Issue: Decodable {
+                let path: String?
+                let message: String
+            }
             let issues: [Issue]?
             let statusSummary: String?
         }
-        guard let data = try? run("xcrun", ["notarytool", "log", job.id.uuidString.lowercased(),
-                                            "--keychain-profile", job.profile]),
-              let log = try? JSONDecoder().decode(Log.self, from: data) else {
+        guard
+            let data = try? run(
+                "xcrun",
+                [
+                    "notarytool", "log", job.id.uuidString.lowercased(),
+                    "--keychain-profile", job.profile,
+                ]),
+            let log = try? JSONDecoder().decode(Log.self, from: data)
+        else {
             return "未能下载日志，请用操作记录中的提交编号查询 notarytool log。"
         }
-        let lines = log.issues?.prefix(5).map { [$0.path, $0.message].compactMap { $0 }.joined(separator: " · ") } ?? []
+        let lines =
+            log.issues?.prefix(5).map { [$0.path, $0.message].compactMap { $0 }.joined(separator: " · ") } ?? []
         return lines.isEmpty ? (log.statusSummary ?? "请查看 Apple 的公证日志。") : lines.joined(separator: "\n")
     }
 }

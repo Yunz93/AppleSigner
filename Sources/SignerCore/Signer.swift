@@ -21,8 +21,10 @@ public struct Report: Sendable {
 public enum Signer {
     public typealias Progress = @Sendable (String) -> Void
 
-    public static func perform(_ input: URL, sign options: SignOptions? = nil,
-                               progress: Progress = { _ in }) throws -> Report {
+    public static func perform(
+        _ input: URL, sign options: SignOptions? = nil,
+        progress: Progress = { _ in }
+    ) throws -> Report {
         let source = input.resolvingSymlinksInPath()
         let ext = source.pathExtension.lowercased()
         let mobile = ext == "ipa"
@@ -39,8 +41,9 @@ public enum Signer {
             guard relationship == .other else { throw SigningError("输出目录不能位于原应用内。") }
         }
         let work = parent.appendingPathComponent(".AppleSigner-\(UUID().uuidString)", isDirectory: true)
-        try files.createDirectory(at: work, withIntermediateDirectories: false,
-                                  attributes: [.posixPermissions: 0o700])
+        try files.createDirectory(
+            at: work, withIntermediateDirectories: false,
+            attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: work) }
         let staged = work.appendingPathComponent(source.lastPathComponent)
         let content = work.appendingPathComponent("Contents")
@@ -67,20 +70,26 @@ public enum Signer {
         progress("正在验证签名完整性…")
         let authority = try verify(tree, work, expected: options?.identity)
         try Task.checkCancellation()
-        var result = source
-        if options != nil {
-            let stem = source.deletingPathExtension().lastPathComponent + "-signed"
-            var number = 1
-            repeat {
-                result = parent.appendingPathComponent(stem + (number == 1 ? "" : "-\(number)") + "." + ext)
-                number += 1
-            } while files.fileExists(atPath: result.path)
-            // Publish only after verification. RENAME_EXCL also protects a racing destination.
-            guard renamex_np(staged.path, result.path, UInt32(RENAME_EXCL)) == 0 else {
-                throw SigningError("输出失败：\(String(cString: strerror(errno)))。请选择其他目录后重试。")
-            }
-        }
+        let result = options == nil ? source : try publish(staged, in: parent)
         return Report(file: result, bundleID: tree.bundleID, count: tree.items.count, authority: authority)
+    }
+
+    // Avoid a check-then-rename race. A concurrent export or a dangling link also reserves its name.
+    private static func publish(_ staged: URL, in directory: URL) throws -> URL {
+        let stem = staged.deletingPathExtension().lastPathComponent + "-signed"
+        let suffix = "." + staged.pathExtension.lowercased()
+        var number = 1
+        while true {
+            try Task.checkCancellation()
+            let name = stem + (number == 1 ? "" : "-\(number)") + suffix
+            let output = directory.appendingPathComponent(name)
+            if renamex_np(staged.path, output.path, UInt32(RENAME_EXCL)) == 0 { return output }
+            let failure = errno
+            guard failure == EEXIST else {
+                throw SigningError("输出失败：\(String(cString: strerror(failure)))。请选择其他目录后重试。")
+            }
+            number += 1
+        }
     }
 
     private static func claims(_ item: URL, allowUnsigned: Bool = false) throws -> Plist {
@@ -92,8 +101,10 @@ public enum Signer {
         return read.data.isEmpty ? [:] : try plist(read.data)
     }
 
-    private static func sign(_ tree: BundleTree, _ options: SignOptions,
-                             _ work: URL, _ progress: Progress) throws {
+    private static func sign(
+        _ tree: BundleTree, _ options: SignOptions,
+        _ work: URL, _ progress: Progress
+    ) throws {
         progress("正在检查签名配置…")
         let supplied = tree.mobile ? try options.profiles.map(Profile.init(url:)) : []
         let identity = options.identity

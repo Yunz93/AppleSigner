@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import SignerCore
 
 private func fixture(_ body: (URL, URL) throws -> Void) throws {
@@ -8,8 +9,10 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
     let mac = app.appendingPathComponent("Contents/MacOS")
     try files.createDirectory(at: mac, withIntermediateDirectories: true)
     defer { try? files.removeItem(at: root) }
-    let info = ["CFBundleIdentifier": "test.sample", "CFBundleExecutable": "sample",
-                "CFBundlePackageType": "APPL", "CFBundleVersion": "1"]
+    let info = [
+        "CFBundleIdentifier": "test.sample", "CFBundleExecutable": "sample",
+        "CFBundlePackageType": "APPL", "CFBundleVersion": "1",
+    ]
     let data = try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0)
     try data.write(to: app.appendingPathComponent("Contents/Info.plist"))
     try files.copyItem(at: URL(fileURLWithPath: "/usr/bin/true"), to: mac.appendingPathComponent("sample"))
@@ -59,8 +62,9 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
         let ios = source.appendingPathComponent("Payload/Example.app")
         try files.createDirectory(at: ios, withIntermediateDirectories: true)
         for name in ["Info.plist", "MacOS/sample"] {
-            try files.copyItem(at: app.appendingPathComponent("Contents/" + name),
-                               to: ios.appendingPathComponent((name as NSString).lastPathComponent))
+            try files.copyItem(
+                at: app.appendingPathComponent("Contents/" + name),
+                to: ios.appendingPathComponent((name as NSString).lastPathComponent))
         }
         let ipa = root.appendingPathComponent("sample.ipa")
         try BundleTree.pack(source, to: ipa)
@@ -74,10 +78,14 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
 
 @Test func profilesAndEntitlements() throws {
     let cert = Data("sample".utf8)
-    let fields: Plist = ["Platform": ["iOS"], "ExpirationDate": Date.distantFuture, "TeamIdentifier": ["NEW"],
-                         "ApplicationIdentifierPrefix": ["NEW"], "DeveloperCertificates": [cert],
-                         "Entitlements": ["application-identifier": "NEW.test.*", "keychain-access-groups": ["NEW.*"],
-                                          "com.apple.developer.team-identifier": "NEW", "get-task-allow": false] as Plist]
+    let fields: Plist = [
+        "Platform": ["iOS"], "ExpirationDate": Date.distantFuture, "TeamIdentifier": ["NEW"],
+        "ApplicationIdentifierPrefix": ["NEW"], "DeveloperCertificates": [cert],
+        "Entitlements": [
+            "application-identifier": "NEW.test.*", "keychain-access-groups": ["NEW.*"],
+            "com.apple.developer.team-identifier": "NEW", "get-task-allow": false,
+        ] as Plist,
+    ]
     let p = try Profile(fields: fields)
     let id = "test.app"
     let hash = fingerprint(cert)
@@ -87,8 +95,12 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
     var expired = fields
     expired["ExpirationDate"] = Date.distantPast
     #expect(throws: SigningError.self) { try Profile.choose([Profile(fields: expired)], bundleID: id, hash: hash) }
-    let claims = try p.entitlements(for: id, original: ["application-identifier": "OLD.test.app",
-                                                        "keychain-access-groups": ["OLD.test.app"]])
+    let claims = try p.entitlements(
+        for: id,
+        original: [
+            "application-identifier": "OLD.test.app",
+            "keychain-access-groups": ["OLD.test.app"],
+        ])
     #expect(claims["keychain-access-groups"] as? [String] == ["NEW.test.app"])
     #expect(throws: SigningError.self) { try p.entitlements(for: id, original: ["unauthorized": true]) }
 }
@@ -108,13 +120,16 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
         try files.copyItem(at: mac.appendingPathComponent("sample"), to: standalone)
         let entitlement = "com.apple.security.app-sandbox"
         let permissions = root.appendingPathComponent("test.plist")
-        try PropertyListSerialization.data(fromPropertyList: [entitlement: true],
-            format: .xml, options: 0).write(to: permissions)
+        try PropertyListSerialization.data(
+            fromPropertyList: [entitlement: true],
+            format: .xml, options: 0
+        ).write(to: permissions)
         try Tool.run("codesign", ["-s", "-", "--entitlements", permissions.path, "--options", "runtime", app.path])
         try files.moveItem(at: standalone, to: helper)
         let result = try Signer.perform(app, sign: .init(identity: .local, directory: root))
         #expect(result.count == 2)
-        try Tool.run("codesign", ["--verify", "--strict", result.file.appendingPathComponent("Contents/MacOS/worker").path])
+        try Tool.run(
+            "codesign", ["--verify", "--strict", result.file.appendingPathComponent("Contents/MacOS/worker").path])
         let claims = try Tool.run("codesign", ["-d", "--entitlements", "-", "--xml", result.file.path])
         #expect(try plist(claims.data)[entitlement] as? Bool == true)
         #expect(try Tool.run("codesign", ["-dvv", result.file.path]).diagnostic.contains("runtime"))
@@ -131,5 +146,20 @@ private func fixture(_ body: (URL, URL) throws -> Void) throws {
         let empty = root.appendingPathComponent("empty.mobileprovision")
         try Data().write(to: empty)
         #expect(throws: SigningError.self) { try Profile(url: empty) }
+    }
+}
+
+@Test func existingLinkKeepsItsNameDuringExport() throws {
+    try fixture { root, app in
+        let reserved = root.appendingPathComponent("测试 Sample-signed.app")
+        let target = root.appendingPathComponent("missing.app")
+        try files.createSymbolicLink(at: reserved, withDestinationURL: target)
+
+        let report = try Signer.perform(app, sign: .init(identity: .local, directory: root))
+
+        #expect(report.file.lastPathComponent == "测试 Sample-signed-2.app")
+        #expect(try files.destinationOfSymbolicLink(atPath: reserved.path) == target.path)
+        #expect(!files.fileExists(atPath: target.path))
+        #expect(try Signer.perform(report.file).bundleID == "test.sample")
     }
 }

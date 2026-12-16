@@ -12,7 +12,7 @@ struct ExportIcon {
             for factor in 1...2 {
                 renderer.scale = CGFloat(size * factor) / 100
                 guard let image = renderer.cgImage,
-                      let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+                    let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
                 else { throw CocoaError(.fileWriteUnknown) }
                 let filename = "icon_\(size)x\(size)" + (factor == 2 ? "@2x" : "") + ".png"
                 try png.write(to: dir.appendingPathComponent(filename))

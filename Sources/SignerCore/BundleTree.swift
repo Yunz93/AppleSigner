@@ -13,8 +13,14 @@ struct BundleTree {
         self.mobile = mobile
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .isExecutableKey]
         var failure: Error?
-        guard let walker = files.enumerator(at: app, includingPropertiesForKeys: Array(keys),
-            errorHandler: { _, error in failure = error; return false }) else {
+        guard
+            let walker = files.enumerator(
+                at: app, includingPropertiesForKeys: Array(keys),
+                errorHandler: { _, error in
+                    failure = error
+                    return false
+                })
+        else {
             throw SigningError("无法读取应用包。")
         }
         let base = app.resolvingSymlinksInPath().path + "/"
@@ -27,8 +33,9 @@ struct BundleTree {
             if values.isSymbolicLink == true {
                 let destination = try files.destinationOfSymbolicLink(atPath: url.path)
                 guard !mobile, !destination.hasPrefix("/"),
-                      files.fileExists(atPath: url.path),
-                      url.resolvingSymlinksInPath().path.hasPrefix(base) else {
+                    files.fileExists(atPath: url.path),
+                    url.resolvingSymlinksInPath().path.hasPrefix(base)
+                else {
                     throw SigningError("应用包含不支持的链接：\(url.lastPathComponent)")
                 }
                 continue
@@ -52,8 +59,9 @@ struct BundleTree {
         self.bundleID = try Self.identifier(app, mobile: mobile)
         // A bundle's main binary is signed with the enclosing bundle. Sign independent
         // Mach-O helper tools separately, including those without a filename extension.
-        let mainBinaries = Set(try (nested + [app]).filter { !["dylib", "so"].contains($0.pathExtension.lowercased()) }
-            .compactMap { try Self.executablePath($0) })
+        let mainBinaries = Set(
+            try (nested + [app]).filter { !["dylib", "so"].contains($0.pathExtension.lowercased()) }
+                .compactMap { try Self.executablePath($0) })
         nested += binaries.filter { !mainBinaries.contains($0.resolvingSymlinksInPath().path) }
         self.items = nested.sorted { $0.pathComponents.count > $1.pathComponents.count } + [app]
     }
@@ -63,15 +71,18 @@ struct BundleTree {
         defer { try? handle.close() }
         guard let bytes = try handle.read(upToCount: 4), bytes.count == 4 else { return false }
         let magic = bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-        let signatures: [UInt32] = [0xfeedface, 0xfeedfacf, 0xcafebabe, 0xcafebabf]
+        let signatures: [UInt32] = [0xfeed_face, 0xfeed_facf, 0xcafe_babe, 0xcafe_babf]
         return signatures.contains(magic) || signatures.contains(magic.byteSwapped)
     }
 
     private static func executablePath(_ bundle: URL) throws -> String? {
-        for (path, directory) in [("Contents/Info.plist", "Contents/MacOS/"),
-                                   ("Resources/Info.plist", ""), ("Info.plist", "")] {
+        for (path, directory) in [
+            ("Contents/Info.plist", "Contents/MacOS/"),
+            ("Resources/Info.plist", ""), ("Info.plist", ""),
+        ] {
             guard let data = try? Data(contentsOf: bundle.appendingPathComponent(path)),
-                  let info = try? plist(data), let name = info["CFBundleExecutable"] as? String else { continue }
+                let info = try? plist(data), let name = info["CFBundleExecutable"] as? String
+            else { continue }
             guard !name.isEmpty, !name.contains("/"), name != ".", name != ".." else {
                 throw SigningError("无效的可执行文件名称：\(bundle.lastPathComponent)")
             }
@@ -80,10 +91,11 @@ struct BundleTree {
         return nil
     }
 
-    static func hasExecutable(_ url: URL) -> Bool {
+    private static func hasExecutable(_ url: URL) -> Bool {
         ["Contents/Info.plist", "Info.plist"].contains { path in
             guard let data = try? Data(contentsOf: url.appendingPathComponent(path)),
-                  let info = try? plist(data) else { return false }
+                let info = try? plist(data)
+            else { return false }
             return info["CFBundleExecutable"] != nil
         }
     }
@@ -91,10 +103,11 @@ struct BundleTree {
     static func identifier(_ url: URL, mobile: Bool) throws -> String {
         let infoURL = url.appendingPathComponent(mobile ? "Info.plist" : "Contents/Info.plist")
         guard let data = try? Data(contentsOf: infoURL), let info = try? plist(data),
-              let value = info["CFBundleIdentifier"] as? String, !value.isEmpty,
-              let exec = info["CFBundleExecutable"] as? String, !exec.isEmpty,
-              !exec.contains("/"), exec != ".", exec != "..",
-              files.fileExists(atPath: url.appendingPathComponent(mobile ? exec : "Contents/MacOS/\(exec)").path) else {
+            let value = info["CFBundleIdentifier"] as? String, !value.isEmpty,
+            let exec = info["CFBundleExecutable"] as? String, !exec.isEmpty,
+            !exec.contains("/"), exec != ".", exec != "..",
+            files.fileExists(atPath: url.appendingPathComponent(mobile ? exec : "Contents/MacOS/\(exec)").path)
+        else {
             throw SigningError("\(url.lastPathComponent) 缺少有效的 Info.plist、Bundle ID 或可执行文件。")
         }
         return value
@@ -108,8 +121,12 @@ struct BundleTree {
         }
         try files.createDirectory(at: directory, withIntermediateDirectories: false)
         // bsdtar's default path protections must stay enabled. Never pass -P.
-        try Tool.run("tar", ["-xf", input.path, "--no-same-owner", "--no-same-permissions",
-                             "--no-xattrs", "--no-mac-metadata", "-C", directory.path])
+        try Tool.run(
+            "tar",
+            [
+                "-xf", input.path, "--no-same-owner", "--no-same-permissions",
+                "--no-xattrs", "--no-mac-metadata", "-C", directory.path,
+            ])
         let payload = directory.appendingPathComponent("Payload")
         guard (try? payload.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink) == false else {
             throw SigningError("IPA 缺少有效的 Payload 目录。")
@@ -117,7 +134,8 @@ struct BundleTree {
         let apps = try files.contentsOfDirectory(at: payload, includingPropertiesForKeys: nil)
             .filter { $0.pathExtension.lowercased() == "app" }
         guard apps.count == 1, let app = apps.first,
-              try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false else {
+            try app.resourceValues(forKeys: [.isSymbolicLinkKey]).isSymbolicLink == false
+        else {
             throw SigningError("IPA 的 Payload 目录必须包含一个主应用。")
         }
         return try BundleTree(app: app, mobile: true)
